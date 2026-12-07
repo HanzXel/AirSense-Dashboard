@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:firebase_core/firebase_core.dart';
@@ -39,10 +40,11 @@ class _AirSenseAppState extends State<AirSenseApp>
   final _appBoundaryKey = GlobalKey();
   late final _themeReveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 720),
+    duration: const Duration(milliseconds: 950),
   );
   ui.Image? _oldThemeImage;
   Offset _themeRevealOrigin = Offset.zero;
+  bool _themeRevealToDark = true;
 
   Future<void> _changeTheme(ThemeMode mode, Offset origin) async {
     if (_themeReveal.isAnimating || mode == _themeMode.value) return;
@@ -65,6 +67,7 @@ class _AirSenseAppState extends State<AirSenseApp>
     }
 
     _themeRevealOrigin = origin;
+    _themeRevealToDark = mode == ThemeMode.dark;
     _themeMode.value = mode;
     if (oldImage == null) return;
 
@@ -88,7 +91,10 @@ class _AirSenseAppState extends State<AirSenseApp>
 
   @override
   Widget build(BuildContext context) {
+    // This Stack sits above MaterialApp, so there is no Directionality yet:
+    // give it an explicit text direction.
     return Stack(
+      textDirection: TextDirection.ltr,
       fit: StackFit.expand,
       children: [
         RepaintBoundary(
@@ -101,6 +107,9 @@ class _AirSenseAppState extends State<AirSenseApp>
               theme: _light,
               darkTheme: _dark,
               themeMode: mode,
+              // No cross-fade: the reveal below is the transition, so the
+              // area it uncovers must already be the finished new theme.
+              themeAnimationDuration: Duration.zero,
               home: DashboardPage(
                 onThemeChange: _changeTheme,
                 firebaseError: widget.firebaseError,
@@ -117,7 +126,9 @@ class _AirSenseAppState extends State<AirSenseApp>
                   painter: _OldThemeRevealPainter(
                     image: image,
                     origin: _themeRevealOrigin,
-                    progress: _themeReveal.value,
+                    progress:
+                        Curves.easeInOutCubic.transform(_themeReveal.value),
+                    toDark: _themeRevealToDark,
                   ),
                 ),
               ),
@@ -128,41 +139,44 @@ class _AirSenseAppState extends State<AirSenseApp>
   }
 }
 
+/// Paints the OLD theme (a snapshot) over the live, already-switched app and
+/// melts a soft-edged hole in it that grows from the theme button. A glowing
+/// ring rides the edge of the hole (violet going to dark, warm amber going to
+/// light), and a short flash blooms at the button when it starts.
 class _OldThemeRevealPainter extends CustomPainter {
   const _OldThemeRevealPainter({
     required this.image,
     required this.origin,
     required this.progress,
+    required this.toDark,
   });
 
   final ui.Image image;
   final Offset origin;
-  final double progress;
+  final double progress; // 0..1, already eased
+  final bool toDark;
+
+  /// Width of the soft edge, in logical pixels.
+  static const _feather = 140.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final farthestCorner = [
+    final farthest = [
       Offset.zero,
       Offset(size.width, 0),
       Offset(0, size.height),
       Offset(size.width, size.height),
-    ].map((point) => (point - origin).distance).reduce(
-          (a, b) => a > b ? a : b,
-        );
-    final reveal = Path()
-      ..addOval(Rect.fromCircle(
-        center: origin,
-        radius: farthestCorner * progress,
-      ));
-    final oldFrame = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(rect),
-      reveal,
-    );
+    ].map((corner) => (corner - origin).distance).reduce(math.max);
 
-    canvas.save();
-    canvas.clipPath(oldFrame);
+    // The hole grows past the farthest corner so the soft edge leaves the
+    // screen completely by the end.
+    final radius = (farthest + _feather) * progress;
+    final glow = toDark ? const Color(0xFF8B5CF6) : const Color(0xFFFFB84D);
+
+    // 1. Old theme with a feathered hole: dstOut removes the old pixels where
+    //    the gradient is opaque and keeps them where it is transparent.
+    canvas.saveLayer(rect, Paint());
     paintImage(
       canvas: canvas,
       rect: rect,
@@ -170,12 +184,65 @@ class _OldThemeRevealPainter extends CustomPainter {
       fit: BoxFit.fill,
       filterQuality: FilterQuality.medium,
     );
+    if (radius > 0) {
+      final solid = ((radius - _feather) / radius).clamp(0.0, 1.0);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..blendMode = BlendMode.dstOut
+          ..shader = ui.Gradient.radial(
+            origin,
+            radius,
+            const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+            [0.0, solid, 1.0],
+          ),
+      );
+    }
     canvas.restore();
+
+    if (progress <= 0 || progress >= 1) return;
+    final fade = 1 - progress;
+
+    // 2. Glowing ring riding the middle of the soft edge.
+    final ringRadius = radius - _feather * 0.45;
+    if (ringRadius > 0) {
+      canvas.drawCircle(
+        origin,
+        ringRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 14
+          ..color = glow.withValues(alpha: 0.38 * fade)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 18),
+      );
+      canvas.drawCircle(
+        origin,
+        ringRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = Colors.white.withValues(alpha: 0.5 * fade)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 1.5),
+      );
+    }
+
+    // 3. Short bloom at the button right as the reveal starts.
+    final burst = (1 - progress / 0.35).clamp(0.0, 1.0);
+    if (burst > 0) {
+      canvas.drawCircle(
+        origin,
+        26 + 90 * (1 - burst),
+        Paint()
+          ..color = glow.withValues(alpha: 0.6 * burst)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 24),
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _OldThemeRevealPainter oldDelegate) =>
       oldDelegate.image != image ||
       oldDelegate.origin != origin ||
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.toDark != toDark;
 }

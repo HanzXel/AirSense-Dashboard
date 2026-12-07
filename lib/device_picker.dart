@@ -26,6 +26,11 @@ String _ago(int? seconds) {
   return '${seconds ~/ 86400} d ago';
 }
 
+/// "AirSense station 01" -> "station 01": the header only needs the short
+/// form (the full name stays in the tooltip and the dropdown).
+String _shortName(String name) =>
+    name.replaceFirst(RegExp(r'^airsense\s+', caseSensitive: false), '');
+
 class _StatusDot extends StatelessWidget {
   const _StatusDot(this.color, {this.glow = false});
   final Color color;
@@ -102,7 +107,7 @@ class DevicePickerPanel extends StatelessWidget {
                 Expanded(
                   child: Text(title,
                       style: TextStyle(
-                          fontSize: compact ? 16 : 18,
+                          fontSize: AppType.title(compact),
                           fontWeight: FontWeight.w700)),
                 ),
               ]),
@@ -112,7 +117,7 @@ class DevicePickerPanel extends StatelessWidget {
                     ? '$error'
                     : 'Turn on your ESP32. It appears here as soon as it '
                         'connects to Wi-Fi and starts sending data.',
-                style: TextStyle(color: p.muted, fontSize: 13),
+                style: TextStyle(color: p.muted, fontSize: AppType.body),
               ),
               const SizedBox(height: 16),
               for (final d in devices)
@@ -180,14 +185,15 @@ class _DeviceTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700)),
+                          fontSize: AppType.lead,
+                          fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
                   Text(
                     '${device.id}  ·  ${_stateLabel(s)}  ·  '
                     '${_ago(device.ageSeconds(now))}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: p.muted, fontSize: 12),
+                    style: TextStyle(color: p.muted, fontSize: AppType.caption),
                   ),
                 ],
               ),
@@ -220,13 +226,14 @@ class DeviceMenuButton extends StatelessWidget {
     final p = Palette.of(context);
     final now = DateTime.now();
     final selected = devices.where((d) => d.id == selectedId).firstOrNull;
-    final label = selected?.name ?? selectedId ?? 'Select device';
+    final fullName = selected?.name ?? selectedId ?? 'Select device';
+    final label = _shortName(fullName);
     final dot = selected == null
         ? p.muted
         : _stateColor(selected.state(now), p);
 
     return PopupMenuButton<String>(
-      tooltip: 'Switch device',
+      tooltip: selected == null ? 'Switch device' : '$fullName (switch device)',
       onSelected: onSelect,
       itemBuilder: (context) => [
         for (final d in devices)
@@ -238,14 +245,16 @@ class DeviceMenuButton extends StatelessWidget {
               Flexible(child: Text(d.name, overflow: TextOverflow.ellipsis)),
               const SizedBox(width: 10),
               Text(_stateLabel(d.state(now)),
-                  style: TextStyle(color: p.muted, fontSize: 12)),
+                  style: TextStyle(color: p.muted, fontSize: AppType.caption)),
             ]),
           ),
       ],
       child: Container(
-        width: 184,
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        // Same height as the Demo/Live toggle and the header icon buttons,
+        // and a similar width.
+        width: 136,
+        height: 36,
+        padding: const EdgeInsets.only(left: 12, right: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: AppColors.violet.withValues(alpha: 0.6)),
@@ -260,7 +269,7 @@ class DeviceMenuButton extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
-                fontSize: 13,
+                fontSize: AppType.body,
                 fontWeight: FontWeight.w600,
               ),
             ),

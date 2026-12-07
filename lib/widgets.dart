@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -30,7 +31,7 @@ BoxDecoration cardDecoration(
   final borderAlpha = (p.dark ? 0.42 : 0.32) + (hover ? 0.38 : 0) + 0.5 * glow;
   final glowAlpha = (hover ? 0.34 : 0.18) * (p.dark ? 1 : 0.6) + 0.45 * glow;
   return BoxDecoration(
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(AppRadius.panel),
     gradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -206,7 +207,8 @@ class _GlassPanelState extends State<GlassPanel> {
         animation: widget.pulse ?? kAlwaysDismissedAnimation,
         builder: (context, _) {
           final glow = pulsing ? widget.pulse!.value : 0.0;
-          final accent = pulsing ? (widget.pulseColor ?? widget.accent) : widget.accent;
+          final accent =
+              pulsing ? (widget.pulseColor ?? widget.accent) : widget.accent;
           return AnimatedContainer(
             // No implicit animation while pulsing, or the two would fight.
             duration:
@@ -216,7 +218,7 @@ class _GlassPanelState extends State<GlassPanel> {
             decoration:
                 cardDecoration(p, accent: accent, hover: _hover, glow: glow),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: BorderRadius.circular(AppRadius.panel - 1),
               child: Stack(
                 fit: StackFit.passthrough,
                 children: [
@@ -237,7 +239,12 @@ class _GlassPanelState extends State<GlassPanel> {
 // ---------------------------------------------------------------------------
 /// Shimmering placeholder shown while the first data is loading.
 class SkeletonBox extends StatefulWidget {
-  const SkeletonBox({super.key, this.width, required this.height, this.radius = 12});
+  const SkeletonBox({
+    super.key,
+    this.width,
+    required this.height,
+    this.radius = AppRadius.inner,
+  });
   final double? width;
   final double height;
   final double radius;
@@ -286,6 +293,68 @@ class _SkeletonBoxState extends State<SkeletonBox>
 }
 
 // ---------------------------------------------------------------------------
+/// Soft red glow that breathes in from the screen edges while the High alert
+/// is active. [pulse] is 0..1 and repeating; there is no hard border, the red
+/// simply fades out toward the middle of the screen.
+class AlertGlow extends StatelessWidget {
+  const AlertGlow({super.key, required this.pulse});
+  final Animation<double> pulse;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: pulse,
+          builder: (context, _) => CustomPaint(
+            size: Size.infinite,
+            painter: _AlertGlowPainter(pulse.value),
+          ),
+        ),
+      );
+}
+
+class _AlertGlowPainter extends CustomPainter {
+  const _AlertGlowPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    // Strength at the corners; the edges are softer, the middle is clear.
+    final a = 0.14 + 0.34 * t;
+    final red = AppColors.poor;
+    // An ellipse that passes through the corners, so the glow follows the
+    // screen shape instead of being a circle.
+    final matrix = Matrix4.diagonal3Values(
+        size.width / 2 * 1.42, size.height / 2 * 1.42, 1)
+      ..setTranslationRaw(size.width / 2, size.height / 2, 0);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          1,
+          [
+            red.withValues(alpha: 0),
+            red.withValues(alpha: 0),
+            red.withValues(alpha: a * 0.35),
+            red.withValues(alpha: a),
+          ],
+          const [0.0, 0.50, 0.78, 1.0],
+          ui.TileMode.clamp,
+          matrix.storage,
+        ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AlertGlowPainter old) => old.t != t;
+}
+
+/// Width of the header's connection indicator. It never changes, so the
+/// buttons beside it stay put as the label changes between "Live",
+/// "Waiting" and "Disconnected".
+const double kConnectionWidth = 120;
+
 class ConnectionIndicator extends StatelessWidget {
   const ConnectionIndicator(this.conn, {super.key, this.color});
   final Conn conn;
@@ -301,54 +370,62 @@ class ConnectionIndicator extends StatelessWidget {
       Conn.waiting => (AppColors.moderate, 'Waiting'),
       Conn.disconnected => (AppColors.poor, 'Disconnected'),
     };
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: dot,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(color: dot.withValues(alpha: 0.85), blurRadius: 12),
-          ],
-        ),
-      ),
-      const SizedBox(width: 8),
-      SizedBox(
-        width: 96,
-        height: 20,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.18),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
+    return SizedBox(
+      width: kConnectionWidth,
+      height: 24,
+      child: Row(children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: dot,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: dot.withValues(alpha: 0.85), blurRadius: 12),
+            ],
           ),
-          child: Align(
-            key: ValueKey(conn),
-            alignment: Alignment.centerLeft,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                color: color ?? p.text,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [...previous, if (current != null) current],
+            ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.18),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: FittedBox(
+              key: ValueKey(conn),
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: color ?? p.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: AppType.body,
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ]);
+      ]),
+    );
   }
 }
 
@@ -396,7 +473,7 @@ class MetricCard extends StatelessWidget {
               width: box,
               height: box,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.inner),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
@@ -419,7 +496,7 @@ class MetricCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     color: p.text,
-                    fontSize: compact ? 14 : 15,
+                    fontSize: compact ? AppType.body : AppType.lead,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.2)),
             const SizedBox(height: 4),
@@ -431,22 +508,23 @@ class MetricCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(value,
                     style: TextStyle(
-                        fontSize: compact ? 32 : 40,
+                        fontSize: AppType.value(compact),
                         fontWeight: FontWeight.w800,
                         letterSpacing: -1,
                         height: 1.05,
+                        fontFeatures: AppType.tabular,
                         color: p.text)),
               ),
             const SizedBox(height: 2),
             Text(unit,
                 style: TextStyle(
-                    color: p.muted, fontSize: compact ? 12 : 13)),
+                    color: p.muted,
+                    fontSize: compact ? AppType.caption : AppType.body)),
             if (footnote != null) ...[
               const SizedBox(height: 6),
               Text(footnote!,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: p.muted, fontSize: compact ? 11 : 12)),
+                  style: TextStyle(color: p.muted, fontSize: AppType.caption)),
             ],
           ],
         ),
@@ -521,7 +599,7 @@ class StatusCard extends StatelessWidget {
           padding: EdgeInsets.symmetric(
               vertical: compact ? 14 : 18, horizontal: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(AppRadius.inner),
             gradient: LinearGradient(colors: [
               Color.lerp(color, Colors.black, 0.35)!,
               color,
@@ -546,7 +624,7 @@ class StatusCard extends StatelessWidget {
               Text(label,
                   style: TextStyle(
                       color: Colors.white,
-                      fontSize: compact ? 22 : 26,
+                      fontSize: AppType.status(compact),
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.5)),
             ]),
@@ -564,13 +642,13 @@ class StatusCard extends StatelessWidget {
         children: [
           Text('Status',
               style: TextStyle(
-                  fontSize: compact ? 16 : 18,
+                  fontSize: AppType.title(compact),
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.2,
                   color: p.text)),
           const SizedBox(height: 12),
           if (loading)
-            SkeletonBox(height: compact ? 56 : 64, radius: 14)
+            SkeletonBox(height: compact ? 56 : 64)
           else
             AnimatedBuilder(
               animation: pulse ?? kAlwaysDismissedAnimation,
@@ -578,14 +656,14 @@ class StatusCard extends StatelessWidget {
             ),
           const SizedBox(height: 12),
           Text(blurb,
-              style: TextStyle(color: p.muted, fontSize: compact ? 13 : 14)),
+              style: TextStyle(color: p.muted, fontSize: AppType.body)),
           divider,
           // Outlook: inset panel.
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.inner),
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -603,14 +681,14 @@ class StatusCard extends StatelessWidget {
                 Text(
                     'Outlook (next ${AppConfig.forecastMinutes.toStringAsFixed(0)} min)',
                     style: TextStyle(
-                        fontSize: compact ? 14 : 15,
+                        fontSize: AppType.lead,
                         fontWeight: FontWeight.w700,
                         color: p.text)),
                 const SizedBox(height: 8),
                 Row(children: [
                   Icon(trendIcon,
                       color: p.dark ? AppColors.violetLight : AppColors.primary,
-                      size: compact ? 22 : 24),
+                      size: 24),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -618,8 +696,9 @@ class StatusCard extends StatelessWidget {
                           ? trendText
                           : '$trendText  ·  est. ${Metric.pm25.format(f.projected)} µg/m³',
                       style: TextStyle(
-                          fontSize: compact ? 14 : 15,
+                          fontSize: AppType.lead,
                           fontWeight: FontWeight.w600,
+                          fontFeatures: AppType.tabular,
                           color: p.text),
                     ),
                   ),
@@ -628,7 +707,7 @@ class StatusCard extends StatelessWidget {
                 Text(
                   'Estimate from a straight-line trend of recent PM2.5 readings. '
                   'Not a validated forecast.',
-                  style: TextStyle(color: p.muted, fontSize: 12),
+                  style: TextStyle(color: p.muted, fontSize: AppType.caption),
                 ),
               ],
             ),
@@ -638,13 +717,16 @@ class StatusCard extends StatelessWidget {
             'Prototype categories, not an official air-quality rating. '
             'PM2.5: Moderate ≥ ${AppConfig.pm25Moderate.toStringAsFixed(0)}, '
             'High ≥ ${AppConfig.pm25High.toStringAsFixed(0)} µg/m³.',
-            style: TextStyle(color: p.muted, fontSize: 12),
+            style: TextStyle(color: p.muted, fontSize: AppType.caption),
           ),
           if (reading != null) ...[
             const SizedBox(height: 8),
             Text(
               'Last update: ${DateFormat('HH:mm:ss').format(reading!.time)}',
-              style: TextStyle(color: p.muted, fontSize: 12),
+              style: TextStyle(
+                  color: p.muted,
+                  fontSize: AppType.caption,
+                  fontFeatures: AppType.tabular),
             ),
           ],
         ],
@@ -697,7 +779,7 @@ class TrendChart extends StatelessWidget {
     final p = Palette.of(context);
 
     if (loading) {
-      return SkeletonBox(height: height, radius: 16);
+      return SkeletonBox(height: height);
     }
 
     final refMs = history.isEmpty ? 0 : history.last.timestamp;
@@ -716,7 +798,7 @@ class TrendChart extends StatelessWidget {
         height: height,
         child: Center(
           child: Text('No history yet for this time range.',
-              style: TextStyle(color: p.muted, fontSize: 15)),
+              style: TextStyle(color: p.muted, fontSize: AppType.lead)),
         ),
       );
     }
@@ -742,10 +824,11 @@ class TrendChart extends StatelessWidget {
       blurRadius: 14,
       offset: const Offset(0, 4),
     );
-    final axisStyle = Theme.of(context)
-        .textTheme
-        .labelSmall!
-        .copyWith(fontSize: 12, color: p.muted);
+    final axisStyle = Theme.of(context).textTheme.labelSmall!.copyWith(
+        fontSize: AppType.caption,
+        color: p.muted,
+        fontWeight: FontWeight.w500,
+        fontFeatures: AppType.tabular);
 
     return SizedBox(
       height: height,

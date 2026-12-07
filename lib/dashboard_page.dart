@@ -17,6 +17,9 @@ import 'widgets.dart';
 /// Chart time ranges: (minutes, label).
 const _ranges = [(30, '30 min'), (60, '1 hour'), (1440, '24 hours')];
 
+/// Height shared by every control in the header (toggle, device pill, icons).
+const _ctrlH = 36.0;
+
 class DashboardPage extends StatefulWidget {
   const DashboardPage({
     super.key,
@@ -47,9 +50,13 @@ class _DashboardPageState extends State<DashboardPage>
   String? _stationId;
   bool _autoConnectEnabled = true;
 
+  /// Direction of the content slide: +1 moves forward (Demo -> Live, picking a
+  /// device), -1 moves back (Live -> Demo, disconnecting).
+  int _slideDir = 1;
+
   /// Drives the High-alert pulse (header, status card, screen edge).
   late final AnimationController _pulseCtrl = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 800));
+      vsync: this, duration: const Duration(milliseconds: 1300));
   late final Animation<double> _pulse =
       _pulseCtrl.drive(CurveTween(curve: Curves.easeInOut));
 
@@ -120,7 +127,10 @@ class _DashboardPageState extends State<DashboardPage>
   }
 
   void _selectStation(String id) {
-    setState(() => _stationId = id);
+    setState(() {
+      _slideDir = 1;
+      _stationId = id;
+    });
     _connect();
   }
 
@@ -128,7 +138,10 @@ class _DashboardPageState extends State<DashboardPage>
     // Keep the live device list open, but don't immediately auto-select the
     // same station again when its registry update arrives.
     _autoConnectEnabled = false;
-    setState(() => _stationId = null);
+    setState(() {
+      _slideDir = -1;
+      _stationId = null;
+    });
     _connect();
   }
 
@@ -233,28 +246,25 @@ class _DashboardPageState extends State<DashboardPage>
         ),
         Expanded(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 480),
-            reverseDuration: const Duration(milliseconds: 400),
+            duration: const Duration(milliseconds: 520),
+            reverseDuration: const Duration(milliseconds: 520),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
+            // New content slides in from the side you are moving towards while
+            // the old content slides out the other way, both fading.
             transitionBuilder: (child, animation) {
+              final dir = _slideDir.toDouble();
               return AnimatedBuilder(
                 animation: animation,
                 child: child,
                 builder: (context, child) {
-                  final progress = 1 - animation.value;
-                  final exiting =
-                      animation.status == AnimationStatus.reverse;
-                  final offset = Offset(
-                    progress * (exiting ? -0.10 : 0.12),
-                    progress * (exiting ? -0.01 : 0.015),
-                  );
+                  final t = 1 - animation.value;
+                  final exiting = animation.status == AnimationStatus.reverse;
+                  final width = MediaQuery.sizeOf(context).width;
                   return Opacity(
                     opacity: animation.value,
                     child: Transform.translate(
-                      offset: Offset(
-                          offset.dx * MediaQuery.sizeOf(context).width,
-                          offset.dy * MediaQuery.sizeOf(context).height),
+                      offset: Offset(t * width * 0.12 * dir * (exiting ? -1 : 1), 0),
                       child: child,
                     ),
                   );
@@ -271,6 +281,9 @@ class _DashboardPageState extends State<DashboardPage>
             ),
             child: SingleChildScrollView(
               key: ValueKey(switchKey),
+              // Two of these overlap during the transition, so neither may
+              // claim the page's primary scroll controller.
+              primary: false,
               padding: EdgeInsets.all(compact ? 12 : 24),
               child: Center(
                 child: ConstrainedBox(
@@ -307,28 +320,33 @@ class _DashboardPageState extends State<DashboardPage>
       body: Stack(
         children: [
           AtmosphereBackground(child: content),
-          // Pulsing red frame around the whole screen: visible from far away.
-          if (alerting)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (context, _) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: AppColors.poor
-                            .withValues(alpha: 0.35 + 0.55 * _pulse.value),
-                        width: compact ? 5 : 8,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          // Soft red glow breathing in from the screen edges: visible from
+          // far away without a hard frame.
+          if (alerting) Positioned.fill(child: AlertGlow(pulse: _pulse)),
         ],
       ),
     );
   }
+
+  /// Plain icon button used in the header: same size, icon size and hover
+  /// behaviour every time.
+  Widget _headerIcon({
+    Key? key,
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onPressed,
+  }) =>
+      AnimatedPress(
+        child: IconButton(
+          key: key,
+          tooltip: tooltip,
+          onPressed: onPressed,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: _ctrlH, height: _ctrlH),
+          icon: Icon(icon, color: color, size: 22),
+        ),
+      );
 
   Widget _header(Palette p, Conn conn, bool alerting, bool compact) {
     final glow = alerting ? _pulse.value : 0.0;
@@ -341,49 +359,92 @@ class _DashboardPageState extends State<DashboardPage>
         : AppColors.violet.withValues(alpha: 0.30);
 
     final toggle = AnimatedPress(
-      child: SegmentedButton<bool>(
-      showSelectedIcon: false,
-      style: ButtonStyle(
-        animationDuration: const Duration(milliseconds: 180),
-        visualDensity: VisualDensity.compact,
-        padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
-        minimumSize: const WidgetStatePropertyAll(Size(72, 40)),
-        foregroundColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? Colors.white : p.muted),
-        backgroundColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected)
-                ? AppColors.primary
-                : Colors.transparent),
-        side: WidgetStatePropertyAll(
-            BorderSide(color: AppColors.violet.withValues(alpha: 0.6))),
-      ),
-      segments: [
-        const ButtonSegment(
-            value: true,
-            label: SizedBox(
-                width: 54,
-                child: Text('Demo',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false))),
-        ButtonSegment(
-            value: false,
-            label: const SizedBox(
-                width: 54,
-                child: Text('Live',
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false)),
-            enabled: widget.firebaseError == null),
-      ],
-      selected: {_demoMode},
-      onSelectionChanged: (s) {
-        setState(() => _demoMode = s.first);
-        _connect();
-      },
+      child: SizedBox(
+        height: _ctrlH,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          style: ButtonStyle(
+            animationDuration: const Duration(milliseconds: 180),
+            // Each segment is exactly as tall as the outline (_ctrlH), so the
+            // selected purple fill reaches the bottom edge with no gap.
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const WidgetStatePropertyAll(Size(0, _ctrlH)),
+            fixedSize: const WidgetStatePropertyAll(Size.fromHeight(_ctrlH)),
+            padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 10)),
+            textStyle: const WidgetStatePropertyAll(TextStyle(
+                fontSize: AppType.body, fontWeight: FontWeight.w600)),
+            foregroundColor: WidgetStateProperty.resolveWith((s) =>
+                s.contains(WidgetState.selected) ? Colors.white : p.muted),
+            backgroundColor: WidgetStateProperty.resolveWith((s) =>
+                s.contains(WidgetState.selected)
+                    ? AppColors.primary
+                    : Colors.transparent),
+            // The selected half's outline matches its fill, so no lighter
+            // ring shows around the purple.
+            side: WidgetStateProperty.resolveWith((s) => BorderSide(
+                color: s.contains(WidgetState.selected)
+                    ? AppColors.primary
+                    : AppColors.violet.withValues(alpha: 0.6))),
+          ),
+          segments: [
+            const ButtonSegment(
+                value: true,
+                label: SizedBox(
+                    width: 42,
+                    child: Text('Demo',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false))),
+            ButtonSegment(
+                value: false,
+                label: const SizedBox(
+                    width: 42,
+                    child: Text('Live',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false)),
+                enabled: widget.firebaseError == null),
+          ],
+          selected: {_demoMode},
+          onSelectionChanged: (s) {
+            setState(() {
+              _slideDir = s.first ? -1 : 1; // Demo is left, Live is right
+              _demoMode = s.first;
+            });
+            _connect();
+          },
+        ),
       ),
     );
+
+    // Device pill + disconnect only exist in Live mode with a device chosen.
+    // They grow in next to the toggle (animated) so nothing jumps.
+    final showDevice = !_demoMode && _stationId != null;
+    final deviceGroup = showDevice
+        ? Padding(
+            key: const ValueKey('device-group'),
+            padding: const EdgeInsets.only(left: 12),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedPress(
+                child: DeviceMenuButton(
+                  devices: _devices,
+                  selectedId: _stationId,
+                  onSelect: _selectStation,
+                  color: fg,
+                ),
+              ),
+              const SizedBox(width: 4),
+              _headerIcon(
+                tooltip: 'Disconnect device',
+                icon: Icons.link_off,
+                color: fg,
+                onPressed: _disconnectStation,
+              ),
+            ]),
+          )
+        : const SizedBox.shrink(key: ValueKey('no-device'));
 
     return Container(
       width: double.infinity,
@@ -429,7 +490,7 @@ class _DashboardPageState extends State<DashboardPage>
                 ]),
                 style: TextStyle(
                     color: fg,
-                    fontSize: compact ? 20 : 22,
+                    fontSize: AppType.brand(compact),
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3),
               ),
@@ -443,13 +504,13 @@ class _DashboardPageState extends State<DashboardPage>
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
                 ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.warning_rounded, color: Colors.white),
-                  const SizedBox(width: 8),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.warning_rounded, color: Colors.white, size: 20),
+                  SizedBox(width: 8),
                   Text('HIGH READINGS',
                       style: TextStyle(
                           color: Colors.white,
-                          fontSize: compact ? 13 : 14,
+                          fontSize: AppType.body,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.2)),
                 ]),
@@ -459,59 +520,40 @@ class _DashboardPageState extends State<DashboardPage>
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                toggle,
-                if (!_demoMode && _stationId != null)
-                  AnimatedPress(
-                    child: DeviceMenuButton(
-                      devices: _devices,
-                      selectedId: _stationId,
-                      onSelect: _selectStation,
-                      color: fg,
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  toggle,
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.centerLeft,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: deviceGroup,
                     ),
                   ),
-                if (!_demoMode && _stationId != null)
-                  AnimatedPress(
-                    child: OutlinedButton.icon(
-                      onPressed: _disconnectStation,
-                      icon: const Icon(Icons.link_off, size: 18),
-                      label: const Text('Disconnect'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: fg,
-                        side: BorderSide(
-                            color: AppColors.violet.withValues(alpha: 0.6)),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ),
-                AnimatedPress(
-                  child: IconButton(
-                    tooltip: fs.isFullscreen
-                        ? 'Exit full screen'
-                        : 'Full screen (kiosk view)',
-                    onPressed: () {
-                      fs.toggleFullscreen();
-                      // The browser flips state a moment later; the 1 s tick
-                      // refreshes the icon.
-                    },
-                    icon: Icon(
-                        fs.isFullscreen
-                            ? Icons.fullscreen_exit
-                            : Icons.fullscreen,
-                        color: fg,
-                        size: 24),
-                  ),
+                ]),
+                _headerIcon(
+                  tooltip: fs.isFullscreen
+                      ? 'Exit full screen'
+                      : 'Full screen (kiosk view)',
+                  // The browser flips state a moment later; the 1 s tick
+                  // refreshes the icon.
+                  onPressed: fs.toggleFullscreen,
+                  icon: fs.isFullscreen
+                      ? Icons.fullscreen_exit
+                      : Icons.fullscreen,
+                  color: fg,
                 ),
-                AnimatedPress(
-                  child: IconButton(
-                    key: _themeToggleKey,
-                    tooltip: p.dark
-                        ? 'Switch to light mode'
-                        : 'Switch to dark mode',
-                    onPressed: () => _toggleTheme(p),
-                    icon: Icon(p.dark ? Icons.light_mode : Icons.dark_mode,
-                        color: fg, size: 22),
-                  ),
+                _headerIcon(
+                  key: _themeToggleKey,
+                  tooltip:
+                      p.dark ? 'Switch to light mode' : 'Switch to dark mode',
+                  onPressed: () => _toggleTheme(p),
+                  icon: p.dark ? Icons.light_mode : Icons.dark_mode,
+                  color: fg,
                 ),
+                // Fixed width: the label changing between Live / Waiting /
+                // Disconnected never moves the buttons next to it.
                 SizedBox(
                   width: 120,
                   child: Align(
@@ -534,13 +576,18 @@ class _DashboardPageState extends State<DashboardPage>
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.inner),
             border: Border.all(color: color.withValues(alpha: 0.5)),
           ),
           child: Row(children: [
             Icon(icon, color: color),
             const SizedBox(width: 10),
-            Expanded(child: child),
+            Expanded(
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(fontSize: AppType.body),
+                child: child,
+              ),
+            ),
           ]),
         );
 
@@ -578,8 +625,6 @@ class _DashboardPageState extends State<DashboardPage>
                   }),
                   selected: demo.scenario == s,
                   onSelected: (_) => setState(() => demo.setScenario(s)),
-                  pressElevation: 3,
-                  elevation: 1,
                 ),
               ),
             AnimatedPress(
@@ -587,8 +632,6 @@ class _DashboardPageState extends State<DashboardPage>
                 label: const Text('Simulate sensor offline'),
                 selected: demo.offline,
                 onSelected: (v) => setState(() => demo.setOffline(v)),
-                pressElevation: 3,
-                elevation: 1,
               ),
             ),
           ],
@@ -710,7 +753,8 @@ class _DashboardPageState extends State<DashboardPage>
             children: [
               Text('Air Quality Trend',
                   style: TextStyle(
-                      fontSize: compact ? 16 : 18, fontWeight: FontWeight.w700)),
+                      fontSize: AppType.title(compact),
+                      fontWeight: FontWeight.w700)),
               Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final (minutes, label) in _ranges)
                   AnimatedPress(
@@ -751,7 +795,7 @@ class _DashboardPageState extends State<DashboardPage>
             _rangeMinutes <= 60
                 ? 'Solid line: measured. Dashed line: simple estimate.'
                 : 'Solid line: measured (averaged to fit the screen).',
-            style: TextStyle(color: p.muted, fontSize: 12),
+            style: TextStyle(color: p.muted, fontSize: AppType.caption),
           ),
         ],
       ),

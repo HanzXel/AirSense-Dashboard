@@ -55,6 +55,28 @@ class Palette {
       Theme.of(context).brightness == Brightness.dark ? night : day;
 }
 
+/// Corner radii: panels are [panel]; anything inside a panel is [inner], so
+/// nested corners never look mismatched.
+class AppRadius {
+  static const panel = 16.0;
+  static const inner = 12.0;
+}
+
+/// One type scale for the whole app. Use these instead of raw numbers so
+/// the same kind of text is always the same size.
+class AppType {
+  static const caption = 12.0; // footnotes, units, axis labels, timestamps
+  static const body = 14.0; // body text, chips, buttons, secondary labels
+  static const lead = 15.0; // metric labels, outlook text, list titles
+  static double title(bool compact) => compact ? 16 : 18; // panel titles
+  static double brand(bool compact) => compact ? 20 : 22; // "AirSense AI"
+  static double value(bool compact) => compact ? 32 : 40; // big readings
+  static double status(bool compact) => compact ? 22 : 26; // status pill
+
+  /// Equal-width digits so live numbers and clocks don't jiggle.
+  static const tabular = [FontFeature.tabularFigures()];
+}
+
 /// App-wide theme. The font is set in one place: change
 /// `GoogleFonts.ibmPlexSansTextTheme` below to try another family
 /// (for example `interTextTheme`, `dmSansTextTheme`, `manropeTextTheme`).
@@ -77,11 +99,16 @@ ThemeData buildTheme(Brightness brightness) {
       checkmarkColor: Colors.white,
       side: BorderSide(color: AppColors.violet.withValues(alpha: 0.45)),
       shape: const StadiumBorder(),
+      // Same size and weight selected or not, so chips never change width
+      // when they are tapped.
       labelStyle: TextStyle(
           color: p.dark ? const Color(0xFFE6E1FF) : p.text,
+          fontSize: AppType.body,
           fontWeight: FontWeight.w600),
-      secondaryLabelStyle:
-          const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      secondaryLabelStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: AppType.body,
+          fontWeight: FontWeight.w600),
       elevation: 0,
       pressElevation: 0,
     ),
