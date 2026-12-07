@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'config.dart';
+
+/// Colors that differ between dark and light mode.
+class Palette {
+  const Palette({
+    required this.dark,
+    required this.bgGradient,
+    required this.surface,
+    required this.surfaceDeep,
+    required this.panelTop,
+    required this.text,
+    required this.muted,
+    required this.line,
+    required this.tooltip,
+  });
+
+  final bool dark;
+  final List<Color> bgGradient; // page background, top to bottom
+  final Color surface; // metric / status panels
+  final Color surfaceDeep; // chart panel and inset panels
+  final Color panelTop; // second gradient stop of a panel
+  final Color text;
+  final Color muted;
+  final Color line; // dividers and chart grid
+  final Color tooltip;
+
+  static const night = Palette(
+    dark: true,
+    bgGradient: [Color(0xFF0A0B24), Color(0xFF07081B), Color(0xFF060716)],
+    surface: Color(0xFF11102B),
+    surfaceDeep: Color(0xFF0B0B22),
+    panelTop: Color(0xFF211A4E),
+    text: Color(0xFFF5F3FF),
+    muted: Color(0xFFB4B0D0),
+    line: Color(0x14FFFFFF),
+    tooltip: Color(0xFF1B1448),
+  );
+
+  static const day = Palette(
+    dark: false,
+    bgGradient: [Color(0xFFFAF9FF), Color(0xFFF3F1FA), Color(0xFFEDEAF7)],
+    surface: Color(0xFFFFFFFF),
+    surfaceDeep: Color(0xFFFFFFFF),
+    panelTop: Color(0xFFEDE9FE),
+    text: Color(0xFF1B1535),
+    muted: Color(0xFF5F5A7D),
+    line: Color(0x1F1B1535),
+    tooltip: Color(0xFF1B1535),
+  );
+
+  static Palette of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? night : day;
+}
+
+/// App-wide theme. The font is set in one place: change
+/// `GoogleFonts.ibmPlexSansTextTheme` below to try another family
+/// (for example `interTextTheme`, `dmSansTextTheme`, `manropeTextTheme`).
+ThemeData buildTheme(Brightness brightness) {
+  final p = brightness == Brightness.dark ? Palette.night : Palette.day;
+  final base = ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    colorScheme:
+        ColorScheme.fromSeed(seedColor: AppColors.violet, brightness: brightness),
+    scaffoldBackgroundColor: p.bgGradient[1],
+  );
+  return base.copyWith(
+    textTheme: GoogleFonts.ibmPlexSansTextTheme(base.textTheme)
+        .apply(bodyColor: p.text, displayColor: p.text),
+    dividerTheme: DividerThemeData(color: p.line, thickness: 1),
+    chipTheme: ChipThemeData(
+      backgroundColor: p.dark ? const Color(0xFF14123A) : Colors.white,
+      selectedColor: AppColors.primary,
+      checkmarkColor: Colors.white,
+      side: BorderSide(color: AppColors.violet.withValues(alpha: 0.45)),
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(
+          color: p.dark ? const Color(0xFFE6E1FF) : p.text,
+          fontWeight: FontWeight.w600),
+      secondaryLabelStyle:
+          const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      elevation: 0,
+      pressElevation: 0,
+    ),
+  );
+}

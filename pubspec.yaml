@@ -1,0 +1,25 @@
+name: airsense_dashboard
+description: AirSense AI live dashboard (Flutter web + Firebase Realtime Database)
+publish_to: "none"
+version: 1.0.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: any
+  firebase_database: any
+  fl_chart: ^0.69.2
+  intl: any
+  google_fonts: ^6.2.1
+  web: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: any
+
+flutter:
+  uses-material-design: true
