@@ -4,9 +4,12 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'analysis.dart';
+import 'animated_press.dart';
 import 'config.dart';
+import 'device_picker.dart';
 import 'models/reading.dart';
 import 'services/data_source.dart';
+import 'services/device_registry.dart';
 import 'services/fullscreen.dart' as fs;
 import 'theme.dart';
 import 'widgets.dart';
@@ -15,8 +18,12 @@ import 'widgets.dart';
 const _ranges = [(30, '30 min'), (60, '1 hour'), (1440, '24 hours')];
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.themeMode, this.firebaseError});
-  final ValueNotifier<ThemeMode> themeMode;
+  const DashboardPage({
+    super.key,
+    required this.onThemeChange,
+    this.firebaseError,
+  });
+  final void Function(ThemeMode mode, Offset origin) onThemeChange;
   final String? firebaseError;
 
   @override
@@ -25,11 +32,20 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage>
     with SingleTickerProviderStateMixin {
+  final _themeToggleKey = GlobalKey();
   late bool _demoMode = widget.firebaseError != null;
   DataSource? _source;
   StreamSubscription<Reading?>? _latestSub;
   StreamSubscription<List<Reading>>? _histSub;
   Timer? _tick;
+
+  // Live mode: ESP32 stations found in Firebase, and the one being viewed.
+  StreamSubscription<List<DeviceInfo>>? _devicesSub;
+  List<DeviceInfo> _devices = const [];
+  bool _devicesLoaded = false;
+  Object? _devicesError;
+  String? _stationId;
+  bool _autoConnectEnabled = true;
 
   /// Drives the High-alert pulse (header, status card, screen edge).
   late final AnimationController _pulseCtrl = AnimationController(
@@ -62,9 +78,72 @@ class _DashboardPageState extends State<DashboardPage>
     _latest = null;
     _history = const [];
     _error = null;
+    _source = null;
 
-    final DataSource src =
-        _demoMode ? DemoSource() : FirebaseSource(AppConfig.stationPath);
+    if (_demoMode) {
+      _devicesSub?.cancel();
+      _devicesSub = null;
+      _startSource(DemoSource());
+    } else {
+      _watchDevices();
+      final id = _stationId;
+      if (id != null) {
+        _startSource(FirebaseSource('${AppConfig.stationsRoot}/$id'));
+      }
+    }
+  }
+
+  /// Scans the Firebase device registry. If exactly one device is online and
+  /// none has been chosen yet, it connects to it automatically.
+  void _watchDevices() {
+    if (_devicesSub != null) return;
+    _devicesSub = watchDevices().listen(
+      (list) {
+        if (!mounted) return;
+        setState(() {
+          _devices = list;
+          _devicesLoaded = true;
+          _devicesError = null;
+        });
+        if (_autoConnectEnabled && _stationId == null) {
+          final now = DateTime.now();
+          final online = list
+              .where((d) => d.state(now) != DeviceState.offline)
+              .toList();
+          if (online.length == 1) _selectStation(online.first.id);
+        }
+      },
+      onError: (Object e) {
+        if (mounted) setState(() => _devicesError = e);
+      },
+    );
+  }
+
+  void _selectStation(String id) {
+    setState(() => _stationId = id);
+    _connect();
+  }
+
+  void _disconnectStation() {
+    // Keep the live device list open, but don't immediately auto-select the
+    // same station again when its registry update arrives.
+    _autoConnectEnabled = false;
+    setState(() => _stationId = null);
+    _connect();
+  }
+
+  void _toggleTheme(Palette palette) {
+    final box = _themeToggleKey.currentContext?.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? Offset.zero
+        : box.localToGlobal(box.size.center(Offset.zero));
+    widget.onThemeChange(
+      palette.dark ? ThemeMode.light : ThemeMode.dark,
+      origin,
+    );
+  }
+
+  void _startSource(DataSource src) {
     _source = src;
 
     _latestSub = src.latest.listen(
@@ -122,6 +201,7 @@ class _DashboardPageState extends State<DashboardPage>
     _tick?.cancel();
     _latestSub?.cancel();
     _histSub?.cancel();
+    _devicesSub?.cancel();
     _source?.dispose();
     _pulseCtrl.dispose();
     super.dispose();
@@ -141,6 +221,9 @@ class _DashboardPageState extends State<DashboardPage>
     final chartForecast =
         _metric == Metric.pm25 ? pmForecast : forecastFor(_history, _metric);
     final gap = compact ? 12.0 : 16.0;
+    // Live mode with no device chosen yet: show the scan / picker screen.
+    final needsPicker = !_demoMode && _stationId == null;
+    final switchKey = '${_demoMode ? 'demo' : 'live'}:${_stationId ?? 'scan'}';
 
     final content = Column(
       children: [
@@ -149,20 +232,69 @@ class _DashboardPageState extends State<DashboardPage>
           builder: (context, _) => _header(p, conn, alerting, compact),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.all(compact ? 12 : 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1200),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ..._banners(r),
-                    _cards(r, loading, compact, gap),
-                    SizedBox(height: gap),
-                    _chartAndStatus(p, level, r, pmForecast, chartForecast,
-                        alerting, loading, compact, gap),
-                  ],
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 480),
+            reverseDuration: const Duration(milliseconds: 400),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return AnimatedBuilder(
+                animation: animation,
+                child: child,
+                builder: (context, child) {
+                  final progress = 1 - animation.value;
+                  final exiting =
+                      animation.status == AnimationStatus.reverse;
+                  final offset = Offset(
+                    progress * (exiting ? -0.10 : 0.12),
+                    progress * (exiting ? -0.01 : 0.015),
+                  );
+                  return Opacity(
+                    opacity: animation.value,
+                    child: Transform.translate(
+                      offset: Offset(
+                          offset.dx * MediaQuery.sizeOf(context).width,
+                          offset.dy * MediaQuery.sizeOf(context).height),
+                      child: child,
+                    ),
+                  );
+                },
+              );
+            },
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              alignment: Alignment.topCenter,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            child: SingleChildScrollView(
+              key: ValueKey(switchKey),
+              padding: EdgeInsets.all(compact ? 12 : 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ..._banners(r),
+                      if (needsPicker)
+                        DevicePickerPanel(
+                          devices: _devices,
+                          loaded: _devicesLoaded,
+                          error: _devicesError,
+                          onSelect: _selectStation,
+                          compact: compact,
+                        )
+                      else ...[
+                        _cards(r, loading, compact, gap),
+                        SizedBox(height: gap),
+                        _chartAndStatus(p, level, r, pmForecast, chartForecast,
+                            alerting, loading, compact, gap),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -208,9 +340,11 @@ class _DashboardPageState extends State<DashboardPage>
         ? AppColors.poor.withValues(alpha: 0.6 + 0.4 * glow)
         : AppColors.violet.withValues(alpha: 0.30);
 
-    final toggle = SegmentedButton<bool>(
+    final toggle = AnimatedPress(
+      child: SegmentedButton<bool>(
       showSelectedIcon: false,
       style: ButtonStyle(
+        animationDuration: const Duration(milliseconds: 180),
         visualDensity: VisualDensity.compact,
         padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
@@ -248,6 +382,7 @@ class _DashboardPageState extends State<DashboardPage>
         setState(() => _demoMode = s.first);
         _connect();
       },
+      ),
     );
 
     return Container(
@@ -325,30 +460,65 @@ class _DashboardPageState extends State<DashboardPage>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 toggle,
-                IconButton(
-                  tooltip: fs.isFullscreen
-                      ? 'Exit full screen'
-                      : 'Full screen (kiosk view)',
-                  onPressed: () {
-                    fs.toggleFullscreen();
-                    // The browser flips state a moment later; the 1 s tick
-                    // refreshes the icon.
-                  },
-                  icon: Icon(
-                      fs.isFullscreen
-                          ? Icons.fullscreen_exit
-                          : Icons.fullscreen,
+                if (!_demoMode && _stationId != null)
+                  AnimatedPress(
+                    child: DeviceMenuButton(
+                      devices: _devices,
+                      selectedId: _stationId,
+                      onSelect: _selectStation,
                       color: fg,
-                      size: 24),
+                    ),
+                  ),
+                if (!_demoMode && _stationId != null)
+                  AnimatedPress(
+                    child: OutlinedButton.icon(
+                      onPressed: _disconnectStation,
+                      icon: const Icon(Icons.link_off, size: 18),
+                      label: const Text('Disconnect'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: fg,
+                        side: BorderSide(
+                            color: AppColors.violet.withValues(alpha: 0.6)),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ),
+                AnimatedPress(
+                  child: IconButton(
+                    tooltip: fs.isFullscreen
+                        ? 'Exit full screen'
+                        : 'Full screen (kiosk view)',
+                    onPressed: () {
+                      fs.toggleFullscreen();
+                      // The browser flips state a moment later; the 1 s tick
+                      // refreshes the icon.
+                    },
+                    icon: Icon(
+                        fs.isFullscreen
+                            ? Icons.fullscreen_exit
+                            : Icons.fullscreen,
+                        color: fg,
+                        size: 24),
+                  ),
                 ),
-                IconButton(
-                  tooltip: p.dark ? 'Switch to light mode' : 'Switch to dark mode',
-                  onPressed: () => widget.themeMode.value =
-                      p.dark ? ThemeMode.light : ThemeMode.dark,
-                  icon: Icon(p.dark ? Icons.light_mode : Icons.dark_mode,
-                      color: fg, size: 22),
+                AnimatedPress(
+                  child: IconButton(
+                    key: _themeToggleKey,
+                    tooltip: p.dark
+                        ? 'Switch to light mode'
+                        : 'Switch to dark mode',
+                    onPressed: () => _toggleTheme(p),
+                    icon: Icon(p.dark ? Icons.light_mode : Icons.dark_mode,
+                        color: fg, size: 22),
+                  ),
                 ),
-                ConnectionIndicator(conn, color: fg),
+                SizedBox(
+                  width: 120,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: ConnectionIndicator(conn, color: fg),
+                  ),
+                ),
               ],
             ),
           ],
@@ -399,19 +569,27 @@ class _DashboardPageState extends State<DashboardPage>
             const Text('DEMO DATA: simulated, not from sensors.',
                 style: TextStyle(fontWeight: FontWeight.w700)),
             for (final s in Scenario.values)
-              ChoiceChip(
-                label: Text(switch (s) {
-                  Scenario.good => 'Clean air',
-                  Scenario.moderate => 'Moderate',
-                  Scenario.poor => 'Poor air',
-                }),
-                selected: demo.scenario == s,
-                onSelected: (_) => setState(() => demo.setScenario(s)),
+              AnimatedPress(
+                child: ChoiceChip(
+                  label: Text(switch (s) {
+                    Scenario.good => 'Clean air',
+                    Scenario.moderate => 'Moderate',
+                    Scenario.poor => 'Poor air',
+                  }),
+                  selected: demo.scenario == s,
+                  onSelected: (_) => setState(() => demo.setScenario(s)),
+                  pressElevation: 3,
+                  elevation: 1,
+                ),
               ),
-            FilterChip(
-              label: const Text('Simulate sensor offline'),
-              selected: demo.offline,
-              onSelected: (v) => setState(() => demo.setOffline(v)),
+            AnimatedPress(
+              child: FilterChip(
+                label: const Text('Simulate sensor offline'),
+                selected: demo.offline,
+                onSelected: (v) => setState(() => demo.setOffline(v)),
+                pressElevation: 3,
+                elevation: 1,
+              ),
             ),
           ],
         ),
@@ -535,13 +713,15 @@ class _DashboardPageState extends State<DashboardPage>
                       fontSize: compact ? 16 : 18, fontWeight: FontWeight.w700)),
               Wrap(spacing: 8, runSpacing: 4, children: [
                 for (final (minutes, label) in _ranges)
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _rangeMinutes == minutes,
-                    onSelected: (_) {
-                      setState(() => _rangeMinutes = minutes);
-                      _listenHistory();
-                    },
+                  AnimatedPress(
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: _rangeMinutes == minutes,
+                      onSelected: (_) {
+                        setState(() => _rangeMinutes = minutes);
+                        _listenHistory();
+                      },
+                    ),
                   ),
               ]),
             ],
@@ -549,10 +729,12 @@ class _DashboardPageState extends State<DashboardPage>
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final m in Metric.values)
-              ChoiceChip(
-                label: Text(m.label),
-                selected: _metric == m,
-                onSelected: (_) => setState(() => _metric = m),
+              AnimatedPress(
+                child: ChoiceChip(
+                  label: Text(m.label),
+                  selected: _metric == m,
+                  onSelected: (_) => setState(() => _metric = m),
+                ),
               ),
           ]),
           const SizedBox(height: 16),

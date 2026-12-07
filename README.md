@@ -38,6 +38,10 @@ need an index on `timestamp`:
 ```json
 {
   "rules": {
+    "devices": {
+      ".read": true,
+      "$device": { ".write": "auth != null" }
+    },
     "stations": {
       "$station": {
         ".read": true,
@@ -64,7 +68,18 @@ Path `stations/station01/latest` (overwrite) and `stations/station01/history/<pu
 - Upload every 5-10 s. Live means the newest reading is under 20 s old; Disconnected is over 60 s
   (change in `lib/config.dart`).
 - Missing fields (for example a failed DHT read) show as `--` instead of crashing.
-- To change the station path, edit `AppConfig.stationPath`.
+- **Several devices / device picker:** give each ESP32 its own ID (`station01`, `station02`, ...).
+  It writes readings under `stations/<id>/...` and, on every upload, refreshes a small registry
+  record at `devices/<id>`:
+
+  ```json
+  { "name": "Hall A sensor", "lastSeen": 1796659200000 }
+  ```
+
+  In Live mode the dashboard scans `devices/`, lists every device as Live / Waiting / Offline
+  (same 20 s / 60 s thresholds as the header), and auto-connects when exactly one is online.
+  Pick another from the pill in the header. `station01` is always listed so a single-device setup
+  works before the registry exists. `lastSeen` is epoch ms (seconds also accepted).
 
 ## 3. What to tune
 
@@ -107,5 +122,7 @@ All in `lib/config.dart`:
 | `lib/dashboard_page.dart` | Layout, mode toggle, banners, stream wiring |
 | `lib/widgets.dart` | Metric cards, status card, trend chart, connection indicator |
 | `lib/analysis.dart` | Live/Waiting/Disconnected, categories, trend estimate |
+| `lib/device_picker.dart` | Device scan screen and header device switcher |
 | `lib/services/data_source.dart` | `FirebaseSource` and `DemoSource` |
+| `lib/services/device_registry.dart` | Reads the `devices/` registry (Live / Waiting / Offline) |
 | `lib/config.dart` | Paths, thresholds, timings, colors |

@@ -302,7 +302,9 @@ class ConnectionIndicator extends StatelessWidget {
       Conn.disconnected => (AppColors.poor, 'Disconnected'),
     };
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
         width: 10,
         height: 10,
         decoration: BoxDecoration(
@@ -314,9 +316,38 @@ class ConnectionIndicator extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 8),
-      Text(label,
-          style: TextStyle(
-              color: color ?? p.text, fontWeight: FontWeight.w600, fontSize: 14)),
+      SizedBox(
+        width: 96,
+        height: 20,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.18),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Align(
+            key: ValueKey(conn),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: color ?? p.text,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
+      ),
     ]);
   }
 }
@@ -711,7 +742,10 @@ class TrendChart extends StatelessWidget {
       blurRadius: 14,
       offset: const Offset(0, 4),
     );
-    final axisStyle = TextStyle(fontSize: 11, color: p.muted);
+    final axisStyle = Theme.of(context)
+        .textTheme
+        .labelSmall!
+        .copyWith(fontSize: 12, color: p.muted);
 
     return SizedBox(
       height: height,
@@ -739,7 +773,7 @@ class TrendChart extends StatelessWidget {
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 40,
+                reservedSize: 44,
                 getTitlesWidget: (v, meta) => SideTitleWidget(
                   axisSide: meta.axisSide,
                   child: Text(meta.formattedValue, style: axisStyle),
@@ -749,7 +783,7 @@ class TrendChart extends StatelessWidget {
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 30,
+                reservedSize: 32,
                 interval: interval,
                 getTitlesWidget: (v, meta) => SideTitleWidget(
                   axisSide: meta.axisSide,

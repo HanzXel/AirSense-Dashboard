@@ -3,7 +3,17 @@ import 'package:flutter/material.dart';
 /// Everything you are likely to tune lives here.
 class AppConfig {
   // --- Firebase layout (must match the ESP32 code) -----------------------
-  static const stationPath = 'stations/station01';
+  /// Each ESP32 writes its readings under `stations/<deviceId>/...`.
+  static const stationsRoot = 'stations';
+
+  /// Small registry the dashboard scans to discover devices:
+  /// `devices/<deviceId>` = { name, lastSeen }. The ESP32 refreshes it with
+  /// every upload, so "online" simply means lastSeen is recent.
+  static const devicesPath = 'devices';
+
+  /// Always offered in the picker, so a single-device setup keeps working
+  /// even before the ESP32 writes to `devices/`.
+  static const defaultStationId = 'station01';
 
   /// Safety cap on how many history records are downloaded (the 24 h view
   /// needs ~8640 records at one reading every 10 s, so keep this high).

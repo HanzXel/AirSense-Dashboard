@@ -13,6 +13,8 @@ analyzer:
   exclude:
     - build/**
     - web/**
+    - _backup_before_adjustments/**
+    - _backup_before_restyle/**
 
 linter:
   # The lint rules applied to this project can be customized in the
