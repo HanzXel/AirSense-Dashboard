@@ -17,7 +17,7 @@ class AppConfig {
 
   /// Safety cap on how many history records are downloaded (the 24 h view
   /// needs ~8640 records at one reading every 10 s, so keep this high).
-  static const historyMaxRecords = 6000;
+  static const historyMaxRecords = 9000;
 
   // --- Connection indicator ---------------------------------------------
   // Age of the newest reading -> Live / Waiting / Disconnected.
@@ -29,6 +29,12 @@ class AppConfig {
   static const chartMinutes = 30; // default chart window (minutes)
   static const trendWindowMinutes = 5; // data used for the straight-line trend
   static const forecastMinutes = 5.0; // how far the dashed estimate extends
+
+  // --- AI assistant -------------------------------------------------------
+  /// Where the assistant sends questions. `/api/ask` is a Firebase Hosting
+  /// rewrite to the `askAirSense` Cloud Function (see `functions/`). Set it to
+  /// '' to switch the live assistant off and use only the built-in answers.
+  static const assistantEndpoint = '/api/ask';
 
   // --- PROTOTYPE category thresholds (NOT an official AQI) ---------------
   // PM2.5 in ug/m3. Starting values only; document whatever you choose.
@@ -43,10 +49,10 @@ class AppConfig {
 /// Accent colors shared by both themes. Colors that change between dark and
 /// light mode (backgrounds, text, panels) live in `theme.dart` (Palette).
 class AppColors {
-  static const primary = Color(0xFF542BB8); // primary purple
-  static const violet = Color(0xFF8B5CF6); // neon violet
-  static const violetLight = Color(0xFFB69CFF);
-  static const good = Color(0xFF20D58A); // status green
-  static const moderate = Color(0xFFF59E0B);
-  static const poor = Color(0xFFF0475B); // status red (matches the ESP32 LED)
+  static const primary = Color(0xFF19864B); // leafy green
+  static const violet = Color(0xFF39218A); // poster's deep purple
+  static const violetLight = Color(0xFF7456C8);
+  static const good = Color(0xFF24A857); // status green
+  static const moderate = Color(0xFFF2B51D);
+  static const poor = Color(0xFFE44742); // status red (matches the ESP32 LED)
 }

@@ -29,26 +29,26 @@ class Palette {
 
   static const night = Palette(
     dark: true,
-    bgGradient: [Color(0xFF0A0B24), Color(0xFF07081B), Color(0xFF060716)],
-    surface: Color(0xFF11102B),
-    surfaceDeep: Color(0xFF0B0B22),
-    panelTop: Color(0xFF211A4E),
-    text: Color(0xFFF5F3FF),
-    muted: Color(0xFFB4B0D0),
+    bgGradient: [Color(0xFF102C50), Color(0xFF0C2238), Color(0xFF071B2B)],
+    surface: Color(0xFF16344A),
+    surfaceDeep: Color(0xFF10283B),
+    panelTop: Color(0xFF254B49),
+    text: Color(0xFFF4FBFF),
+    muted: Color(0xFFB6CBD2),
     line: Color(0x14FFFFFF),
-    tooltip: Color(0xFF1B1448),
+    tooltip: Color(0xFF17334A),
   );
 
   static const day = Palette(
     dark: false,
-    bgGradient: [Color(0xFFFAF9FF), Color(0xFFF3F1FA), Color(0xFFEDEAF7)],
+    bgGradient: [Color(0xFFD5F1FA), Color(0xFFEAF8FB), Color(0xFFDDF3E5)],
     surface: Color(0xFFFFFFFF),
     surfaceDeep: Color(0xFFFFFFFF),
-    panelTop: Color(0xFFEDE9FE),
-    text: Color(0xFF1B1535),
-    muted: Color(0xFF5F5A7D),
-    line: Color(0x1F1B1535),
-    tooltip: Color(0xFF1B1535),
+    panelTop: Color(0xFFDDF4E8),
+    text: Color(0xFF10264A),
+    muted: Color(0xFF536B7D),
+    line: Color(0x2410264A),
+    tooltip: Color(0xFF17334A),
   );
 
   static Palette of(BuildContext context) =>
@@ -86,7 +86,7 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     colorScheme:
-        ColorScheme.fromSeed(seedColor: AppColors.violet, brightness: brightness),
+        ColorScheme.fromSeed(seedColor: AppColors.primary, brightness: brightness),
     scaffoldBackgroundColor: p.bgGradient[1],
   );
   return base.copyWith(

@@ -22,13 +22,13 @@ BoxDecoration cardDecoration(
   double glow = 0,
 }) {
   final base = deep ? p.surfaceDeep : p.surface;
-  final t1 = p.dark ? (deep ? 0.10 : 0.24) : (deep ? 0.03 : 0.09);
-  final t2 = p.dark ? (deep ? 0.22 : 0.55) : (deep ? 0.18 : 0.50);
+  final t1 = p.dark ? (deep ? 0.10 : 0.24) : (deep ? 0.01 : 0.025);
+  final t2 = p.dark ? (deep ? 0.22 : 0.55) : (deep ? 0.06 : 0.10);
   final c1 = Color.alphaBlend(accent.withValues(alpha: t1), base)
-      .withValues(alpha: 0.94);
+      .withValues(alpha: p.dark ? 0.94 : 0.97);
   final c2 = Color.alphaBlend(p.panelTop.withValues(alpha: t2), base)
-      .withValues(alpha: 0.94);
-  final borderAlpha = (p.dark ? 0.42 : 0.32) + (hover ? 0.38 : 0) + 0.5 * glow;
+      .withValues(alpha: p.dark ? 0.94 : 0.97);
+  final borderAlpha = (p.dark ? 0.42 : 0.24) + (hover ? 0.38 : 0) + 0.5 * glow;
   final glowAlpha = (hover ? 0.34 : 0.18) * (p.dark ? 1 : 0.6) + 0.45 * glow;
   return BoxDecoration(
     borderRadius: BorderRadius.circular(AppRadius.panel),
@@ -57,8 +57,7 @@ BoxDecoration cardDecoration(
 }
 
 // ---------------------------------------------------------------------------
-/// Page background: soft gradient with violet lighting around the top and
-/// edges, plus faint waves. Follows the dark / light theme.
+/// Page background: airy blue-to-green gradient with soft organic waves.
 class AtmosphereBackground extends StatelessWidget {
   const AtmosphereBackground({super.key, required this.child});
   final Widget child;
@@ -79,7 +78,7 @@ class _AtmospherePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final k = p.dark ? 1.0 : 0.35; // lighting is subtler in light mode
+    final k = p.dark ? 0.42 : 0.72;
 
     canvas.drawRect(
       rect,
@@ -102,13 +101,32 @@ class _AtmospherePainter extends CustomPainter {
     }
 
     glow(Offset(size.width * 0.80, -size.height * 0.04), size.width * 0.50,
-        AppColors.primary.withValues(alpha: 0.34 * k));
+        const Color(0xFF35B968).withValues(alpha: 0.24 * k));
     glow(Offset(size.width * 0.15, -size.height * 0.06), size.width * 0.35,
-        AppColors.violet.withValues(alpha: 0.10 * k));
+        const Color(0xFF62BDE8).withValues(alpha: 0.27 * k));
     glow(Offset(-size.width * 0.04, size.height * 0.75), size.width * 0.32,
-        AppColors.primary.withValues(alpha: 0.20 * k));
+        const Color(0xFF42B96A).withValues(alpha: 0.20 * k));
     glow(Offset(size.width * 1.03, size.height * 0.85), size.width * 0.32,
-        AppColors.primary.withValues(alpha: 0.18 * k));
+        const Color(0xFF78CFEA).withValues(alpha: 0.22 * k));
+
+    // Broad, translucent leaf-like sweeps add depth without competing with
+    // the charts and readings.
+    final organic = Paint()
+      ..color = const Color(0xFF38AE85).withValues(alpha: 0.055 * k);
+    final sweep = Path()
+      ..moveTo(size.width * 0.62, size.height)
+      ..cubicTo(size.width * 0.76, size.height * 0.78,
+          size.width * 0.76, size.height * 0.60, size.width, size.height * 0.50)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(sweep, organic);
+
+    final sweep2 = Path()
+      ..moveTo(0, size.height * 0.12)
+      ..cubicTo(size.width * 0.20, size.height * 0.20,
+          size.width * 0.23, size.height * 0.34, 0, size.height * 0.48)
+      ..close();
+    canvas.drawPath(sweep2, organic);
 
     for (var i = 0; i < 4; i++) {
       final y = size.height * (0.05 + i * 0.04);
@@ -293,12 +311,13 @@ class _SkeletonBoxState extends State<SkeletonBox>
 }
 
 // ---------------------------------------------------------------------------
-/// Soft red glow that breathes in from the screen edges while the High alert
-/// is active. [pulse] is 0..1 and repeating; there is no hard border, the red
-/// simply fades out toward the middle of the screen.
+/// A restrained, pulsing edge glow for the current air-quality level.
+/// [pulse] is 0..1 and repeating. The glow hugs the edge and does not wash
+/// across the dashboard cards.
 class AlertGlow extends StatelessWidget {
-  const AlertGlow({super.key, required this.pulse});
+  const AlertGlow({super.key, required this.pulse, this.color = AppColors.poor});
   final Animation<double> pulse;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
@@ -306,48 +325,71 @@ class AlertGlow extends StatelessWidget {
           animation: pulse,
           builder: (context, _) => CustomPaint(
             size: Size.infinite,
-            painter: _AlertGlowPainter(pulse.value),
+            painter: _AlertGlowPainter(pulse.value, color),
           ),
         ),
       );
 }
 
 class _AlertGlowPainter extends CustomPainter {
-  const _AlertGlowPainter(this.t);
+  const _AlertGlowPainter(this.t, this.color);
   final double t;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    // Strength at the corners; the edges are softer, the middle is clear.
-    final a = 0.14 + 0.34 * t;
-    final red = AppColors.poor;
-    // An ellipse that passes through the corners, so the glow follows the
-    // screen shape instead of being a circle.
-    final matrix = Matrix4.diagonal3Values(
-        size.width / 2 * 1.42, size.height / 2 * 1.42, 1)
-      ..setTranslationRaw(size.width / 2, size.height / 2, 0);
-    canvas.drawRect(
-      Offset.zero & size,
+    // Keep a clearly visible color band at the edge, with a soft falloff that
+    // reaches only a short distance into the page.
+    final alpha = 0.50 + 0.34 * t;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+
+    // Radial blooms stay in the four outer corners and fade quickly inward.
+    final radius = 112.0;
+    final cornerAlpha = 0.22 + 0.14 * t;
+    final corners = <(Offset, Rect)>[
+      (Offset.zero, Rect.fromLTWH(0, 0, radius, radius)),
+      (Offset(size.width, 0), Rect.fromLTWH(size.width - radius, 0, radius, radius)),
+      (Offset(0, size.height), Rect.fromLTWH(0, size.height - radius, radius, radius)),
+      (Offset(size.width, size.height), Rect.fromLTWH(size.width - radius, size.height - radius, radius, radius)),
+    ];
+    for (final (center, bounds) in corners) {
+      canvas.save();
+      canvas.clipRect(bounds);
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            center,
+            radius,
+            [
+              color.withValues(alpha: cornerAlpha),
+              color.withValues(alpha: cornerAlpha * 0.32),
+              color.withValues(alpha: 0),
+            ],
+            const [0, 0.42, 1],
+            ui.TileMode.clamp,
+          ),
+      );
+      canvas.restore();
+    }
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(4), const Radius.circular(22)),
       Paint()
-        ..shader = ui.Gradient.radial(
-          Offset.zero,
-          1,
-          [
-            red.withValues(alpha: 0),
-            red.withValues(alpha: 0),
-            red.withValues(alpha: a * 0.35),
-            red.withValues(alpha: a),
-          ],
-          const [0.0, 0.50, 0.78, 1.0],
-          ui.TileMode.clamp,
-          matrix.storage,
-        ),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 16
+        ..color = color.withValues(alpha: alpha)
+        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 18),
     );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _AlertGlowPainter old) => old.t != t;
+  bool shouldRepaint(covariant _AlertGlowPainter old) =>
+      old.t != t || old.color != color;
 }
 
 /// Width of the header's connection indicator. It never changes, so the
@@ -760,6 +802,9 @@ class TrendChart extends StatelessWidget {
     required this.history,
     required this.metric,
     required this.forecast,
+    this.forecastLow,
+    this.forecastHigh,
+    this.forecastLabel = 'Forecast (next 5 min)',
     required this.rangeMinutes,
     this.height = 300,
     this.loading = false,
@@ -768,6 +813,12 @@ class TrendChart extends StatelessWidget {
   final List<Reading> history;
   final Metric metric;
   final Forecast? forecast;
+
+  /// Likely range at the end of the forecast (draws a shaded band), and the
+  /// label shown for the dashed line.
+  final double? forecastLow;
+  final double? forecastHigh;
+  final String forecastLabel;
 
   /// How much history to show, in minutes (30, 60, 1440...).
   final int rangeMinutes;
@@ -830,16 +881,43 @@ class TrendChart extends StatelessWidget {
         fontWeight: FontWeight.w500,
         fontFeatures: AppType.tabular);
 
-    return SizedBox(
+    final hasBand = estSpots.length == 2 &&
+        forecastLow != null &&
+        forecastHigh != null;
+    final bandStart = hasBand ? estSpots.first : FlSpot.nullSpot;
+    final bandEndX = hasBand ? estSpots.last.x : 0.0;
+
+    final chart = SizedBox(
       height: height,
       child: LineChart(
         LineChartData(
           minX: minX,
           maxX: maxX,
           minY: metric == Metric.temperature ? null : 0.0,
+          betweenBarsData: [
+            if (hasBand)
+              BetweenBarsData(
+                fromIndex: 2,
+                toIndex: 3,
+                color: lineColor.withValues(alpha: p.dark ? 0.28 : 0.2),
+              ),
+          ],
           lineTouchData: LineTouchData(
             touchTooltipData: LineTouchTooltipData(
               getTooltipColor: (_) => p.tooltip,
+              // The two invisible band edges should not show a tooltip.
+              getTooltipItems: (touched) => [
+                for (final s in touched)
+                  s.barIndex >= 2 && hasBand
+                      ? null
+                      : LineTooltipItem(
+                          s.y.toStringAsFixed(1),
+                          TextStyle(
+                              color: s.bar.color ?? Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14),
+                        ),
+              ],
             ),
           ),
           gridData: FlGridData(
@@ -906,9 +984,79 @@ class TrendChart extends StatelessWidget {
                 dashArray: [6, 5],
                 dotData: const FlDotData(show: false),
               ),
+            // Invisible edges of the shaded "likely range" band (indexes 2, 3).
+            if (hasBand) ...[
+              LineChartBarData(
+                spots: [
+                  bandStart,
+                  FlSpot(bandEndX, max(0.0, forecastLow!)),
+                ],
+                color: Colors.transparent,
+                barWidth: 0,
+                dotData: const FlDotData(show: false),
+              ),
+              LineChartBarData(
+                spots: [
+                  bandStart,
+                  FlSpot(bandEndX, forecastHigh!),
+                ],
+                color: Colors.transparent,
+                barWidth: 0,
+                dotData: const FlDotData(show: false),
+              ),
+            ],
           ],
         ),
       ),
+    );
+
+    // Label the lines on the chart itself instead of in small caption text.
+    if (estSpots.length != 2) return chart;
+    final legendStyle = TextStyle(
+        color: p.text, fontSize: 14, fontWeight: FontWeight.w600);
+    Widget dashed() => Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Container(
+                width: 6,
+                height: 3,
+                decoration: BoxDecoration(
+                    color: lineColor, borderRadius: BorderRadius.circular(2))),
+          ],
+        ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(spacing: 18, runSpacing: 6, children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 20,
+                height: 3,
+                decoration: BoxDecoration(
+                    color: lineColor, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(width: 7),
+            Text('Measured', style: legendStyle),
+          ]),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            dashed(),
+            const SizedBox(width: 7),
+            Text(forecastLabel, style: legendStyle),
+          ]),
+          if (hasBand)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                  width: 20,
+                  height: 10,
+                  decoration: BoxDecoration(
+                      color: lineColor.withValues(alpha: p.dark ? 0.4 : 0.3),
+                      borderRadius: BorderRadius.circular(3))),
+              const SizedBox(width: 7),
+              Text('Likely range', style: legendStyle),
+            ]),
+        ]),
+        const SizedBox(height: 10),
+        chart,
+      ],
     );
   }
 }

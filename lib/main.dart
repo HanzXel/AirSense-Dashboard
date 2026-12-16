@@ -33,15 +33,16 @@ class AirSenseApp extends StatefulWidget {
 
 class _AirSenseAppState extends State<AirSenseApp>
     with SingleTickerProviderStateMixin {
-  // Dark by default (best for a dim exhibit hall); toggled from the header.
-  final _themeMode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+  // The poster's bright sky and leafy greens are the default; dark mode
+  // remains available from the header.
+  final _themeMode = ValueNotifier<ThemeMode>(ThemeMode.light);
   late final _light = buildTheme(Brightness.light);
   late final _dark = buildTheme(Brightness.dark);
   final _appBoundaryKey = GlobalKey();
-  late final _themeReveal = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 950),
-  );
+  // Created in initState (not lazily): a `late final` initializer would first
+  // run inside dispose() when the theme was never switched, and creating a
+  // ticker on a deactivated element throws.
+  late final AnimationController _themeReveal;
   ui.Image? _oldThemeImage;
   Offset _themeRevealOrigin = Offset.zero;
   bool _themeRevealToDark = true;
@@ -79,6 +80,15 @@ class _AirSenseAppState extends State<AirSenseApp>
     }
     setState(() => _oldThemeImage = null);
     oldImage.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _themeReveal = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
   }
 
   @override

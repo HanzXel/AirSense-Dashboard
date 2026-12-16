@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-labelledby="title desc">
+  <title id="title">MQ-135 to ESP32 wiring with two 10 kilo-ohm resistors</title>
+  <desc id="desc">Beginner wiring diagram showing the MQ-135 analog output through two 10 kilo-ohm resistors as a voltage divider to ESP32 GPIO34, with shared grounds and 5 volt power.</desc>
+  <defs>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #14233b; }
+      .small { font-size: 20px; }
+      .label { font-size: 24px; font-weight: 700; }
+      .pin { font-size: 22px; font-weight: 700; }
+      .wire { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 8; }
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#ffffff"/>
+  <text x="700" y="65" text-anchor="middle" font-size="38" font-weight="700">MQ-135 → ESP32</text>
+  <text x="700" y="105" text-anchor="middle" font-size="23" fill="#52657d">Two 10 kΩ resistors protect the ESP32 analog input</text>
+
+  <!-- Top 5V supply route -->
+  <path class="wire" stroke="#d94b4b" d="M430 640 H470 V160 H930 V640 H970"/>
+  <text x="695" y="148" text-anchor="middle" class="small" fill="#b52d2d">5V power (red)</text>
+
+  <!-- Sensor module -->
+  <rect x="70" y="220" width="360" height="500" rx="24" fill="#f3f7ff" stroke="#6f8fbd" stroke-width="4"/>
+  <text x="250" y="275" text-anchor="middle" font-size="30" font-weight="700">MQ-135 module</text>
+  <text x="250" y="310" text-anchor="middle" class="small" fill="#52657d">Use the pin labels printed on your board</text>
+  <circle cx="430" cy="360" r="9" fill="#1677c8"/>
+  <text x="105" y="368" class="pin">AO</text>
+  <path class="wire" stroke="#1677c8" d="M105 360 H430"/>
+  <circle cx="430" cy="500" r="9" fill="#25864a"/>
+  <text x="105" y="508" class="pin">GND</text>
+  <path class="wire" stroke="#25864a" d="M105 500 H430 V760 H970 V540 H970"/>
+  <circle cx="430" cy="640" r="9" fill="#d94b4b"/>
+  <text x="105" y="648" class="pin">VCC</text>
+  <path class="wire" stroke="#d94b4b" d="M105 640 H430"/>
+
+  <!-- AO to upper resistor, then midpoint node to GPIO34 -->
+  <path class="wire" stroke="#1677c8" d="M430 360 H500"/>
+  <path d="M500 360 l15 -18 25 36 25 -36 25 36 25 -36 25 36 15 -18 H700" fill="none" stroke="#e09a16" stroke-width="8" stroke-linejoin="round"/>
+  <rect x="525" y="270" width="150" height="48" rx="18" fill="#fff3d7" stroke="#e09a16" stroke-width="2"/>
+  <text x="600" y="302" text-anchor="middle" class="label">10 kΩ</text>
+  <path class="wire" stroke="#1677c8" d="M700 360 H970"/>
+  <circle cx="700" cy="360" r="13" fill="#14233b"/>
+
+  <!-- Lower resistor from midpoint to ground -->
+  <path d="M700 360 V425 l-18 15 36 25-36 25 36 25-18 15 V760" fill="none" stroke="#e09a16" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="740" y="475" width="145" height="48" rx="18" fill="#fff3d7" stroke="#e09a16" stroke-width="2"/>
+  <text x="812" y="507" text-anchor="middle" class="label">10 kΩ</text>
+
+  <!-- ESP32 board and pins -->
+  <rect x="970" y="220" width="360" height="500" rx="24" fill="#effaf2" stroke="#4b9b68" stroke-width="4"/>
+  <text x="1150" y="275" text-anchor="middle" font-size="30" font-weight="700">ESP32</text>
+  <text x="1150" y="310" text-anchor="middle" class="small" fill="#52657d">Development board</text>
+  <circle cx="970" cy="360" r="9" fill="#1677c8"/>
+  <text x="1010" y="368" class="pin">GPIO34</text>
+  <circle cx="970" cy="540" r="9" fill="#25864a"/>
+  <text x="1010" y="548" class="pin">GND</text>
+  <circle cx="970" cy="640" r="9" fill="#d94b4b"/>
+  <text x="1010" y="648" class="pin">VIN / 5V</text>
+
+  <!-- Common ground symbol -->
+  <path d="M970 760 H1030 M990 775 H1010 M995 790 H1005" stroke="#25864a" stroke-width="7" stroke-linecap="round"/>
+  <text x="1080" y="770" class="small" fill="#25864a">All GND points join</text>
+
+  <!-- Note -->
+  <rect x="95" y="810" width="1210" height="62" rx="18" fill="#fff7e8" stroke="#e5a43b" stroke-width="2"/>
+  <text x="700" y="849" text-anchor="middle" font-size="21" font-weight="700">Unplug power while wiring. Use two matching 10 kΩ resistors. Connect all grounds together.</text>
+</svg>

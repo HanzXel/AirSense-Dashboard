@@ -5,6 +5,8 @@ class Reading {
     this.temperature,
     this.humidity,
     this.mq135Raw,
+    this.pm25Available = true,
+    this.mq135Available = true,
     required this.timestamp,
   });
 
@@ -12,6 +14,9 @@ class Reading {
   final double? temperature;
   final double? humidity;
   final int? mq135Raw;
+  /// False when firmware is sending a placeholder because the sensor is absent.
+  final bool pm25Available;
+  final bool mq135Available;
 
   /// Milliseconds since the Unix epoch.
   final int timestamp;
@@ -36,6 +41,8 @@ class Reading {
       temperature: _num(m['temperature'])?.toDouble(),
       humidity: _num(m['humidity'])?.toDouble(),
       mq135Raw: _num(m['mq135_raw'])?.toInt(),
+      pm25Available: m['pm25_available'] != false,
+      mq135Available: m['mq135_available'] != false,
       timestamp: ms,
     );
   }

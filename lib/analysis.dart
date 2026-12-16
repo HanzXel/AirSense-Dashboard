@@ -27,10 +27,10 @@ enum Metric {
   final double minChange;
 
   double? valueOf(Reading r) => switch (this) {
-        Metric.pm25 => r.pm25,
+        Metric.pm25 => r.pm25Available ? r.pm25 : null,
         Metric.temperature => r.temperature,
         Metric.humidity => r.humidity,
-        Metric.gas => r.mq135Raw?.toDouble(),
+        Metric.gas => r.mq135Available ? r.mq135Raw?.toDouble() : null,
       };
 
   String format(double? v) {
@@ -59,7 +59,7 @@ Level levelFor(Reading r) {
     if (l.index > level.index) level = l;
   }
 
-  final pm = r.pm25;
+  final pm = r.pm25Available ? r.pm25 : null;
   if (pm != null) {
     bump(pm >= AppConfig.pm25High
         ? Level.high
@@ -67,14 +67,8 @@ Level levelFor(Reading r) {
             ? Level.moderate
             : Level.low);
   }
-  final gas = r.mq135Raw;
-  if (gas != null) {
-    bump(gas >= AppConfig.gasHigh
-        ? Level.high
-        : gas >= AppConfig.gasModerate
-            ? Level.moderate
-            : Level.low);
-  }
+  // MQ-135 is a relative raw response, not a calibrated concentration, so it
+  // must not be compared with PM2.5 thresholds or used as an AQ category.
   return level;
 }
 

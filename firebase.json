@@ -1,16 +1,39 @@
 {
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
   "hosting": {
+    "predeploy": ["flutter build web --release"],
     "public": "build/web",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+    "rewrites": [
+      {
+        "source": "/api/ask",
+        "function": {
+          "functionId": "askAirSense",
+          "region": "asia-southeast1"
+        }
+      },
+      { "source": "**", "destination": "/index.html" }
+    ]
   },
   "flutter": {
     "platforms": {
       "dart": {
         "lib/firebase_options.dart": {
-          "projectId": "airsense-ai-86d50",
+          "projectId": "airsense-ai-cba0d",
           "configurations": {
-            "web": "1:225662538016:web:ace0f13f8ff86e4a440745"
+            "web": "1:199812394458:web:bb06eacd83a3cb308e64e3"
           }
         }
       }

@@ -53,12 +53,12 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBr4ELvDbEJM6L8UTWsK5G9eWkxrEep_Wk',
-    appId: '1:225662538016:web:ace0f13f8ff86e4a440745',
-    messagingSenderId: '225662538016',
-    projectId: 'airsense-ai-86d50',
-    authDomain: 'airsense-ai-86d50.firebaseapp.com',
-    databaseURL: 'https://airsense-ai-86d50-default-rtdb.asia-southeast1.firebasedatabase.app',
-    storageBucket: 'airsense-ai-86d50.firebasestorage.app',
+    apiKey: 'AIzaSyBUsT2DgY2urO9Qw3co3ef2KJd0ylmV16Y',
+    appId: '1:199812394458:web:bb06eacd83a3cb308e64e3',
+    messagingSenderId: '199812394458',
+    projectId: 'airsense-ai-cba0d',
+    authDomain: 'airsense-ai-cba0d.firebaseapp.com',
+    databaseURL: 'https://airsense-ai-cba0d-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'airsense-ai-cba0d.firebasestorage.app',
   );
 }

@@ -1,0 +1,35 @@
+{
+    "devices":  {
+                    "station01":  {
+                                      "name":  "AirSense ESP32",
+                                      "lastSeen":  1796834035602
+                                  }
+                },
+    "stations":  {
+                     "station01":  {
+                                       "latest":  {
+                                                      "pm25":  18,
+                                                      "timestamp":  1796834035602,
+                                                      "mq135_raw":  1320,
+                                                      "humidity":  72,
+                                                      "temperature":  27.5
+                                                  },
+                                       "history":  {
+                                                       "reading1":  {
+                                                                        "pm25":  16,
+                                                                        "timestamp":  1796833975602,
+                                                                        "mq135_raw":  1300,
+                                                                        "humidity":  71,
+                                                                        "temperature":  27.4
+                                                                    },
+                                                       "reading2":  {
+                                                                        "pm25":  18,
+                                                                        "timestamp":  1796834035602,
+                                                                        "mq135_raw":  1320,
+                                                                        "humidity":  72,
+                                                                        "temperature":  27.5
+                                                                    }
+                                                   }
+                                   }
+                 }
+}

@@ -1,13 +1,5 @@
-import 'package:web/web.dart' as web;
-
-/// Browser fullscreen (hides the tab bar and address bar), same effect as F11
-/// but triggered from a button. Must be called from a user click.
-bool get isFullscreen => web.document.fullscreenElement != null;
-
-void toggleFullscreen() {
-  if (isFullscreen) {
-    web.document.exitFullscreen();
-  } else {
-    web.document.documentElement?.requestFullscreen();
-  }
-}
+// Browser fullscreen. The real implementation needs package:web, which only
+// compiles for the browser, so other platforms (such as `flutter test` on the
+// Dart VM) get a no-op stub instead.
+export 'fullscreen_stub.dart'
+    if (dart.library.js_interop) 'fullscreen_web.dart';

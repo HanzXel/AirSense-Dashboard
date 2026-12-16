@@ -50,3 +50,6 @@ app.*.map.json
 # Local backups made while editing
 /_backup_before_restyle/
 /_backup_before_adjustments/
+
+# ESP32 local Wi-Fi and Firebase credentials
+/firmware/airsense_esp32/secrets.h

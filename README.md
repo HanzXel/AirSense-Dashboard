@@ -97,15 +97,29 @@ All in `lib/config.dart`:
 
 - **Full screen:** the header button hides the browser chrome (same as F11).
 - **High alert:** when status is High, the header, status card and screen edge pulse red.
-- **Light / dark:** sun/moon button in the header (dark by default).
+- **Light / dark:** sun/moon button in the header (light by default, using the exhibit's sky-blue, green, and purple palette).
 - **Phone layout:** status card moves above the chart on narrow screens.
+- **Assistant:** the floating AirSense assistant answers free-text questions with an AI model, using the live readings on screen as context. It needs the Cloud Function in `functions/` (see section 6); without it, it falls back to built-in answers written from the same live values and says so.
+- **Airy, the air buddy (bottom-left):** a droplet mascot whose face follows the air quality (happy / worried / alert) and who goes to sleep when there is no data or the device is disconnected, so it never pretends to know. Its speech bubble gives short tips written from the live readings, the forecast and its confidence, and the early warning. Tap Airy or press "Next tip" for the next message. It is plain rules running in the browser: **no AI model, no server, no API key, no cost**, so call it a "smart assistant" or "air companion", not AI-powered. It works in Demo mode and when the Cloud Function is not deployed.
+- **Unavailable air sensors:** ESP32 readings include `pm25_available` and `mq135_available` flags, so placeholder zeros are excluded from air-quality status and forecasts. Set the appropriate flag to `true` in firmware when a sensor is installed and returning valid readings.
 
 ## 4. Honest labels (keep these for the panel)
 
 - The MQ-135 is shown as **Gas (relative)**, raw ADC, never CO₂ ppm.
 - Low / Moderate / High are **prototype categories**, not an official AQI.
-- The outlook is a straight-line trend of the last few minutes, labeled "Estimate". If your team
-  presents an AI model, show that model's output here instead and say what it was trained on.
+- The outlook is an **adaptive statistical forecast** (`lib/forecast_model.dart`): a damped-trend
+  smoothing model that fits its own settings to the last 20-90 minutes of PM2.5 readings, forecasts
+  5 minutes ahead with a likely range, and checks itself on newer readings it was not fitted to. It
+  also drives the early-warning banner when PM2.5 is forecast to reach Moderate or High. It is not a
+  neural network and not a validated air-quality forecast; it needs about 20 minutes of data before
+  it activates (a simple straight-line estimate is shown until then). If your team later trains a
+  separate AI model, show its output here and say what it was trained on.
+- Forecast safeguards: isolated sensor spikes are smoothed out (Hampel filter) before fitting; if the
+  model does clearly worse than "nothing will change" on readings it was not fitted to, the forecast
+  is held at the latest value and marked low confidence; and the likely range is never narrower than
+  the model's error on those unseen readings. The dashboard shows a confidence label and these notes.
+- The assistant is AI-generated text. Its system prompt (in `functions/index.js`) repeats these
+  honest labels, and every answer is built from the values on screen, but it can still be wrong.
 
 ## 5. Exhibit checklist
 
@@ -125,4 +139,34 @@ All in `lib/config.dart`:
 | `lib/device_picker.dart` | Device scan screen and header device switcher |
 | `lib/services/data_source.dart` | `FirebaseSource` and `DemoSource` |
 | `lib/services/device_registry.dart` | Reads the `devices/` registry (Live / Waiting / Offline) |
-| `lib/config.dart` | Paths, thresholds, timings, colors |
+| `lib/config.dart` | Paths, thresholds, timings, colors, assistant endpoint |
+| `lib/forecast_model.dart` | Adaptive PM2.5 forecast, spike filter, confidence, early warning |
+| `lib/assistant_panel.dart` | Floating assistant (chat UI, offline fallback) |
+| `lib/mascot.dart` | Airy the mascot: droplet drawing, moods, animation, speech bubble |
+| `lib/mascot_advisor.dart` | Rules that turn the live readings and forecast into Airy's mood and tips |
+| `lib/services/assistant_service.dart` | Live-readings snapshot + call to the assistant function |
+| `functions/index.js` | `askAirSense` Cloud Function (holds the AI key, limits, system prompt) |
+| `test/forecast_model_test.dart` | Tests for the forecast, spike filter, confidence and early warning |
+| `test/mascot_advisor_test.dart` | Tests for Airy's moods and tips (offline = sleepy, missing sensor is never "clean", hedged forecasts) |
+
+## 6. AI assistant setup (one time)
+
+The AI key must never go in the web app, so the dashboard calls a Cloud Function (`/api/ask`).
+
+1. Upgrade the Firebase project to the Blaze (pay-as-you-go) plan; Cloud Functions need it.
+2. Get an Anthropic API key and set a monthly spend limit on that account.
+3. From this folder:
+
+   ```bash
+   cd functions && npm install && cd ..
+   firebase functions:secrets:set ANTHROPIC_API_KEY   # paste the key when asked
+   firebase deploy --only functions,hosting
+   ```
+
+4. Open the deployed site and ask the assistant something. If the AI service cannot be reached it
+   says "AI service not reachable" and uses its built-in answers instead.
+
+Notes: `flutter run -d chrome` has no `/api/ask`, so locally the assistant always uses the built-in
+answers. To turn the live assistant off entirely, set `assistantEndpoint` to `''` in
+`lib/config.dart`. The function limits requests per visitor and in total, and caps the answer length.
+Change the model in `functions/index.js` (`MODEL`).

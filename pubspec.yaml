@@ -12,6 +12,7 @@ dependencies:
   firebase_core: any
   firebase_database: any
   fl_chart: ^0.69.2
+  http: ^1.2.0
   intl: any
   google_fonts: ^6.2.1
   web: any
